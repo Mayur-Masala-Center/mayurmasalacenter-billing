@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import `in`.stellarforge.billing.auth.AuthState
 import `in`.stellarforge.billing.ui.viewmodels.AuthViewModel
 
 @Composable
@@ -24,9 +25,18 @@ fun LoginScreen(
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.loginState.collectAsState()
+    val authState by viewModel.authState.collectAsState()
+
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+
+    // If authState transitions to Authenticated, automatically navigate forward!
+    LaunchedEffect(authState) {
+        if (authState is AuthState.Authenticated) {
+            onLoginSuccess()
+        }
+    }
 
     Box(
         modifier = Modifier

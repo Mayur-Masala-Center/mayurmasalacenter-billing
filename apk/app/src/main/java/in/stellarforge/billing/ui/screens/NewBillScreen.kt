@@ -50,21 +50,58 @@ fun NewBillScreen(
     val coroutineScope = rememberCoroutineScope()
     val state by viewModel.newBillState.collectAsState()
     val items by viewModel.allItems.collectAsState()
+    val bills by viewModel.allBills.collectAsState()
 
     var isPrintingTriggered by remember { mutableStateOf(false) }
 
     // Start with customer input if customerName is empty
     var hasStarted by remember { mutableStateOf(state.customerName.isNotBlank()) }
 
-    // Top item chips from catalog
-    val frequentItems = remember(items) {
-        items.map { it.name }.distinct().take(8)
+    // Customer suggestions from recent bills (matching web app)
+    val recentCustomers = remember(bills) {
+        val seen = mutableSetOf<String>()
+        val out = mutableListOf<String>()
+        for (b in bills) {
+            val name = b.customerName.trim()
+            val lower = name.lowercase()
+            if (name.isNotBlank() && !seen.contains(lower)) {
+                seen.add(lower)
+                out.add(name)
+            }
+        }
+        out
+    }
+
+    val customerSuggestions = remember(state.customerName, recentCustomers) {
+        val q = state.customerName.trim().lowercase()
+        if (q.isBlank()) {
+            recentCustomers.take(5)
+        } else {
+            recentCustomers.filter { it.lowercase().contains(q) && it.lowercase() != q }.take(5)
+        }
     }
 
     // Input form state for "Add to Bill"
     var formItemName by remember { mutableStateOf("") }
     var formPrice by remember { mutableStateOf("") }
     var formQty by remember { mutableStateOf("1") }
+
+    // Item suggestions & frequent items from items table + past bills
+    val allItemNames = remember(items, bills) {
+        val set = linkedSetOf<String>()
+        items.forEach { if (it.name.isNotBlank()) set.add(it.name.trim()) }
+        set.toList()
+    }
+
+    val frequentItems = remember(allItemNames) {
+        allItemNames.take(8)
+    }
+
+    val itemSuggestions = remember(formItemName, allItemNames) {
+        val q = formItemName.trim().lowercase()
+        if (q.isBlank()) emptyList()
+        else allItemNames.filter { it.lowercase().contains(q) && it.lowercase() != q }.take(6)
+    }
 
     // Round off checkbox state
     var roundOff by remember { mutableStateOf(false) }
@@ -130,7 +167,7 @@ fun NewBillScreen(
         }
     ) { padding ->
         if (!hasStarted) {
-            // STEP 1: Enter Customer Name to begin
+            // STEP 1: Enter Customer Name to begin (with matching suggestion pills from web app)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -156,6 +193,40 @@ fun NewBillScreen(
                     shape = RoundedCornerShape(8.dp)
                 )
 
+                // Customer Suggestions (Matching Web App)
+                if (customerSuggestions.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (state.customerName.isBlank()) "Recent customers" else "Matching customers",
+                        fontSize = 11.sp,
+                        color = Color(0xFF8B949E),
+                        modifier = Modifier.align(Alignment.Start)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        customerSuggestions.forEach { name ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF161B22))
+                                    .border(1.dp, Color(0xFF30363D), RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        viewModel.updateCustomer(name)
+                                        hasStarted = true
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(name, color = Color.White, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(20.dp))
 
                 Button(
@@ -169,7 +240,7 @@ fun NewBillScreen(
                 }
             }
         } else {
-            // STEP 2: The Bill Editor — Exact UI from Web App & Screenshot
+            // STEP 2: The Bill Editor — Exact UI from Web App
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -256,7 +327,7 @@ fun NewBillScreen(
                     }
                 }
 
-                // ITEM INPUT CARD (Type or pick an item, frequent chips, price, qty, + Add to Bill)
+                // ITEM INPUT CARD (Type or pick an item, live suggestions, frequent chips, price, qty, + Add to Bill)
                 item {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22)),
@@ -283,8 +354,30 @@ fun NewBillScreen(
                                 shape = RoundedCornerShape(8.dp)
                             )
 
-                            // Frequent items chips
-                            if (frequentItems.isNotEmpty()) {
+                            // Item Suggestions as you type (Matching Web App)
+                            if (itemSuggestions.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    itemSuggestions.forEach { name ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xFF00C9A7).copy(alpha = 0.15f))
+                                                .border(1.dp, Color(0xFF00C9A7), RoundedCornerShape(8.dp))
+                                                .clickable { formItemName = name }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(name, color = Color(0xFF00C9A7), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            } else if (frequentItems.isNotEmpty() && formItemName.isBlank()) {
+                                // Frequent items chips when input is empty
                                 Spacer(Modifier.height(8.dp))
                                 Text("Frequent items", fontSize = 11.sp, color = Color(0xFF8B949E))
                                 Spacer(Modifier.height(6.dp))
@@ -381,7 +474,6 @@ fun NewBillScreen(
                                             val existing = state.lines[existingIndex]
                                             viewModel.updateLine(existingIndex, existing.copy(quantity = existing.quantity + qty))
                                         } else {
-                                            // Replace blank line or append
                                             val firstEmpty = state.lines.indexOfFirst { it.itemName.isBlank() }
                                             val newLine = LineItem(itemName = name, itemPrice = formPrice, quantity = qty)
                                             if (firstEmpty >= 0) {

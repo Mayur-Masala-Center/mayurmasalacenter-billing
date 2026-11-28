@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,21 +58,69 @@ fun DashboardScreen(
         )
     }
 
+    var lastSynced by remember { mutableStateOf("Ready") }
+
+    // If staff user: Show Sync Option and Account Info + Log Out
     if (!currentUser.isOwner) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("🔒", fontSize = 48.sp)
-                Spacer(Modifier.height(8.dp))
-                Text("Access restricted.", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Signed in as ${currentUser.email}", color = Color(0xFF8B949E))
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = { showLogoutDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF21262D))
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Log Out", color = Color(0xFFFF6B6B))
+        Scaffold(containerColor = Color(0xFF0D1117)) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+
+                // User Info Card
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
+                    Row(
+                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Signed In", fontSize = 12.sp, color = Color(0xFF8B949E))
+                            Text(currentUser.email, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Staff Account", fontSize = 12.sp, color = Color(0xFF00C9A7))
+                        }
+                        Button(
+                            onClick = { showLogoutDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6B6B).copy(alpha = 0.2f))
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Log Out", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // Sync Card for Staff
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
+                    Row(
+                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Sync All Data", fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Sync items, customers and bills ($lastSynced)", fontSize = 12.sp, color = Color(0xFF8B949E))
+                        }
+                        Button(
+                            onClick = {
+                                SyncScheduler.enqueueImmediate(context)
+                                lastSynced = "Syncing..."
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C9A7))
+                        ) {
+                            Icon(Icons.Default.Sync, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Sync Now", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                TextButton(onClick = onNavigateToDebugLog) {
+                    Text("🐛 View Debug Log", color = Color(0xFF8B949E), fontSize = 13.sp)
                 }
             }
         }
@@ -98,8 +147,6 @@ fun DashboardScreen(
             isInitialized = true
         }
     }
-
-    var lastSynced by remember { mutableStateOf("Ready") }
 
     Scaffold(containerColor = Color(0xFF0D1117)) { padding ->
         LazyColumn(

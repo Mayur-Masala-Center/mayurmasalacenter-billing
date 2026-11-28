@@ -33,8 +33,10 @@ class MainActivity : ComponentActivity() {
                 val authState by authViewModel.authState.collectAsState()
                 val navController = rememberNavController()
 
+                val currentUser = (authState as? AuthState.Authenticated)?.user
+
                 Scaffold(
-                    bottomBar = { BottomNavBar(navController) }
+                    bottomBar = { BottomNavBar(navController, currentUser) }
                 ) { innerPadding ->
                     BillingNavGraph(
                         navController = navController,

@@ -92,25 +92,48 @@ class SupabaseClientWrapper @Inject constructor(
 
     /**
      * Paged fetch with order by updated_at ASC, and primary key ASC to handle pagination ties safely.
-     * For store_settings, the primary key column is "key", for all other tables it is "id".
+     * When since <= 0, queries all rows without updated_at filter to ensure legacy data with null updated_at is fetched.
      */
     suspend fun fetchRowsSince(tableName: String, since: Long, pageSize: Long = 100): Result<List<JsonObject>> {
         return try {
-            val isoSince = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
-                timeZone = java.util.TimeZone.getTimeZone("UTC")
-            }.format(java.util.Date(since))
-
             val pkColumn = if (tableName == "store_settings") "key" else "id"
 
-            val result = client.postgrest[tableName].select {
-                filter { gte("updated_at", isoSince) }
-                order(column = "updated_at", order = Order.ASCENDING)
-                order(column = pkColumn, order = Order.ASCENDING)
-                limit(count = pageSize)
-            }.decodeList<JsonObject>()
+            val result = if (since <= 0L) {
+                // Initial sync: fetch all existing rows without updated_at constraint
+                client.postgrest[tableName].select {
+                    order(column = pkColumn, order = Order.ASCENDING)
+                    limit(count = pageSize)
+                }.decodeList<JsonObject>()
+            } else {
+                val isoSince = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }.format(java.util.Date(since))
+
+                client.postgrest[tableName].select {
+                    filter { gte("updated_at", isoSince) }
+                    order(column = "updated_at", order = Order.ASCENDING)
+                    order(column = pkColumn, order = Order.ASCENDING)
+                    limit(count = pageSize)
+                }.decodeList<JsonObject>()
+            }
             Result.success(result)
         } catch (e: Exception) {
             DebugLog.log("Sync", "Fetch failed on $tableName: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Direct fallback fetch of items for a specific bill id if local room database is missing them
+     */
+    suspend fun fetchItemsForBill(billId: String): Result<List<JsonObject>> {
+        return try {
+            val result = client.postgrest["bill_items"].select {
+                filter { eq("bill_id", billId) }
+            }.decodeList<JsonObject>()
+            Result.success(result)
+        } catch (e: Exception) {
+            DebugLog.log("Sync", "Fetch bill_items for $billId failed: ${e.message}")
             Result.failure(e)
         }
     }

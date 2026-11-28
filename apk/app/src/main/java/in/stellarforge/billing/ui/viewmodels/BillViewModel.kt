@@ -7,11 +7,13 @@ import `in`.stellarforge.billing.auth.AuthManager
 import `in`.stellarforge.billing.data.dao.*
 import `in`.stellarforge.billing.data.db.AppDatabase
 import `in`.stellarforge.billing.data.model.*
+import `in`.stellarforge.billing.network.SupabaseClientWrapper
 import `in`.stellarforge.billing.printer.UpiConfig
 import `in`.stellarforge.billing.util.BillUtils
 import `in`.stellarforge.billing.util.DeviceManager
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 import javax.inject.Inject
 
 data class LineItem(
@@ -45,7 +47,8 @@ class BillViewModel @Inject constructor(
     private val shopSettingDao: ShopSettingDao,
     private val syncOutboxDao: SyncOutboxDao,
     private val deviceManager: DeviceManager,
-    private val authManager: AuthManager
+    private val authManager: AuthManager,
+    private val supabase: SupabaseClientWrapper
 ) : ViewModel() {
 
     val allBills: StateFlow<List<Bill>> = billDao.getAllBills()
@@ -88,7 +91,32 @@ class BillViewModel @Inject constructor(
     fun updateDiscountAmt(v: String) { _newBillState.update { it.copy(discountAmt = v, usePercentDiscount = false) } }
     fun resetSaved() { _newBillState.update { it.copy(savedBillId = null, error = null) } }
 
-    fun getItemsForBill(billId: String) = billItemDao.getItemsForBillFlow(billId)
+    fun getItemsForBill(billId: String): Flow<List<BillItem>> {
+        return billItemDao.getItemsForBillFlow(billId).onEach { localItems ->
+            // If local room database has 0 items for this bill, fetch from Supabase immediately
+            if (localItems.isEmpty()) {
+                val res = supabase.fetchItemsForBill(billId)
+                val jsonList = res.getOrNull()
+                if (!jsonList.isNullOrEmpty()) {
+                    val parsed = jsonList.map { json ->
+                        BillItem(
+                            id = json["id"]?.jsonPrimitive?.content ?: BillUtils.generateId(),
+                            billId = json["bill_id"]?.jsonPrimitive?.content ?: billId,
+                            itemId = json["item_id"]?.jsonPrimitive?.contentOrNull,
+                            itemName = json["item_name"]?.jsonPrimitive?.content ?: "",
+                            itemPrice = json["item_price"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                            quantity = json["quantity"]?.jsonPrimitive?.intOrNull ?: 1,
+                            shopId = json["shop_id"]?.jsonPrimitive?.contentOrNull,
+                            createdAt = System.currentTimeMillis(),
+                            updatedAt = System.currentTimeMillis(),
+                            syncStatus = "synced"
+                        )
+                    }
+                    billItemDao.insertBillItems(parsed)
+                }
+            }
+        }
+    }
 
     fun cancelBill(billId: String, reason: String) {
         viewModelScope.launch {
