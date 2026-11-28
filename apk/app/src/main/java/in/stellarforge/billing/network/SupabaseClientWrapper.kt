@@ -91,16 +91,22 @@ class SupabaseClientWrapper @Inject constructor(
     }
 
     /**
-     * Paged fetch with order by updated_at ASC, and primary key ASC to handle pagination ties safely.
-     * When since <= 0, queries all rows without updated_at filter to ensure legacy data with null updated_at is fetched.
+     * Paged fetch. Tables with updated_at use it for incremental sync; tables that only have
+     * created_at (items, bills, bill_items) fall back to created_at ordering.
+     * When since <= 0 (initial sync) all rows are fetched without any timestamp filter.
      */
     suspend fun fetchRowsSince(tableName: String, since: Long, pageSize: Long = 100): Result<List<JsonObject>> {
         return try {
             val pkColumn = if (tableName == "store_settings") "key" else "id"
+            // Tables in Supabase that do NOT have an updated_at column – use created_at instead
+            val usesCreatedAt = tableName in setOf("items", "bills", "bill_items")
+            val tsColumn = if (usesCreatedAt) "created_at" else "updated_at"
 
             val result = if (since <= 0L) {
-                // Initial sync: fetch all existing rows without updated_at constraint
+                // Initial sync: fetch all rows ordered by timestamp ASC then PK ASC (no filter)
+                // Using tsColumn for both initial + incremental ensures consistent pagination
                 client.postgrest[tableName].select {
+                    order(column = tsColumn, order = Order.ASCENDING)
                     order(column = pkColumn, order = Order.ASCENDING)
                     limit(count = pageSize)
                 }.decodeList<JsonObject>()
@@ -110,8 +116,8 @@ class SupabaseClientWrapper @Inject constructor(
                 }.format(java.util.Date(since))
 
                 client.postgrest[tableName].select {
-                    filter { gte("updated_at", isoSince) }
-                    order(column = "updated_at", order = Order.ASCENDING)
+                    filter { gte(tsColumn, isoSince) }
+                    order(column = tsColumn, order = Order.ASCENDING)
                     order(column = pkColumn, order = Order.ASCENDING)
                     limit(count = pageSize)
                 }.decodeList<JsonObject>()

@@ -39,6 +39,11 @@ class SyncWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         DebugLog.log("Sync", "Starting sync cycle")
+        // If this is a full resync request, reset all lastPulledAt so every table fetches from scratch
+        if (inputData.getBoolean("full_resync", false)) {
+            DebugLog.log("Sync", "Full resync requested — resetting sync meta")
+            syncMetaDao.resetAllMeta()
+        }
         pushOutbox()
         pullChanges()
         DebugLog.log("Sync", "Sync cycle completed successfully")
@@ -72,6 +77,10 @@ class SyncWorker @AssistedInject constructor(
         var since = meta?.lastPulledAt ?: 0L
         var hasMore = true
 
+        // Tables that use created_at instead of updated_at for incremental sync
+        val usesCreatedAt = tableName in setOf("items", "bills", "bill_items")
+        val tsField = if (usesCreatedAt) "created_at" else "updated_at"
+
         while (hasMore) {
             val result = supabase.fetchRowsSince(tableName, since, pageSize = 100)
             if (result.isFailure) {
@@ -92,19 +101,20 @@ class SyncWorker @AssistedInject constructor(
             try {
                 db.withTransaction {
                     for (json in page) {
-                        val rowUpdatedAt = parseIsoToEpoch(json["updated_at"]?.jsonPrimitive?.contentOrNull)
-                        if (rowUpdatedAt > maxUpdatedInPage) {
-                            maxUpdatedInPage = rowUpdatedAt
+                        // Use the correct timestamp column depending on table schema
+                        val rowTs = parseIsoToEpoch(json[tsField]?.jsonPrimitive?.contentOrNull)
+                        if (rowTs > maxUpdatedInPage) {
+                            maxUpdatedInPage = rowTs
                         }
 
                         when (tableName) {
-                            "items" -> applyItemRow(json, rowUpdatedAt)
-                            "customers" -> applyCustomerRow(json, rowUpdatedAt)
-                            "bills" -> applyBillRow(json, rowUpdatedAt)
-                            "bill_items" -> applyBillItemRow(json, rowUpdatedAt)
-                            "store_settings" -> applySettingRow(json, rowUpdatedAt)
-                            "udhari_ledger" -> applyUdhariRow(json, rowUpdatedAt)
-                            "sales_ledger" -> applySalesRow(json, rowUpdatedAt)
+                            "items" -> applyItemRow(json, rowTs)
+                            "customers" -> applyCustomerRow(json, rowTs)
+                            "bills" -> applyBillRow(json, rowTs)
+                            "bill_items" -> applyBillItemRow(json, rowTs)
+                            "store_settings" -> applySettingRow(json, rowTs)
+                            "udhari_ledger" -> applyUdhariRow(json, rowTs)
+                            "sales_ledger" -> applySalesRow(json, rowTs)
                         }
                     }
                     // ONLY update lastPulledAt after the entire page is committed

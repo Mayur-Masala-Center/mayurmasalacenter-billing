@@ -10,4 +10,7 @@ interface SyncMetaDao {
 
     @Query("SELECT * FROM sync_meta WHERE tableName = :tableName LIMIT 1")
     suspend fun getMetaForTable(tableName: String): SyncMeta?
+
+    @Query("DELETE FROM sync_meta")
+    suspend fun resetAllMeta()
 }

@@ -161,7 +161,7 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
-                        onClick = { SyncScheduler.enqueueImmediate(context) },
+                        onClick = { SyncScheduler.enqueueFullResync(context) },
                         modifier = Modifier.size(24.dp)
                     ) {
                         Icon(

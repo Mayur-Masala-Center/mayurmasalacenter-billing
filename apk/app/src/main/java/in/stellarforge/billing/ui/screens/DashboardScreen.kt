@@ -107,7 +107,7 @@ fun DashboardScreen(
                         }
                         Button(
                             onClick = {
-                                SyncScheduler.enqueueImmediate(context)
+                                SyncScheduler.enqueueFullResync(context)
                                 lastSynced = "Syncing..."
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C9A7))
@@ -195,7 +195,7 @@ fun DashboardScreen(
                             Text("Last synced: $lastSynced", fontSize = 12.sp, color = Color(0xFF8B949E))
                         }
                         Button(
-                            onClick = { SyncScheduler.enqueueImmediate(context); lastSynced = "Syncing..." },
+                            onClick = { SyncScheduler.enqueueFullResync(context); lastSynced = "Syncing..." },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C9A7))
                         ) { Text("Sync Now", color = Color.Black) }
                     }
