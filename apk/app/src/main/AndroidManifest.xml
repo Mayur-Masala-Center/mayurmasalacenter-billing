@@ -14,6 +14,14 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
 
+    <queries>
+        <package android:name="mate.bluetoothprint" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="my.bluetoothprint.scheme" />
+        </intent>
+    </queries>
+
     <application
         android:name=".BillingApp"
         android:allowBackup="false"

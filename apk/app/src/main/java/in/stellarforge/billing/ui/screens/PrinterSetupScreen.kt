@@ -39,6 +39,8 @@ fun PrinterSetupScreen(
     var hasPermission by remember { mutableStateOf(checkBluetoothPermission(context)) }
     var selectedMac by remember { mutableStateOf(printerManager?.getSavedPrinterMac()) }
     var paperWidth by remember { mutableStateOf(printerManager?.getSavedPaperWidth()?.toString() ?: "80") }
+    var useThermer by remember { mutableStateOf(printerManager?.isThermerEnabled() ?: false) }
+    val isThermerInstalled = remember { printerManager?.isThermerInstalled() ?: false }
     val printState by (printerManager?.printState ?: kotlinx.coroutines.flow.MutableStateFlow(PrintState.Idle)).collectAsState()
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
@@ -134,6 +136,33 @@ fun PrinterSetupScreen(
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
                         Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Use Thermer App", fontWeight = FontWeight.SemiBold, color = Color.White)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        if (isThermerInstalled) "Thermer (Bluetooth Print) is detected on your phone"
+                                        else "Print via Thermer (mate.bluetoothprint) companion app",
+                                        color = if (isThermerInstalled) Color(0xFF00C9A7) else Color(0xFF8B949E),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = useThermer,
+                                    onCheckedChange = {
+                                        useThermer = it
+                                        printerManager?.setThermerEnabled(it)
+                                    },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00C9A7))
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Text("Thermal Paper Width", fontWeight = FontWeight.SemiBold, color = Color.White)
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -157,15 +186,39 @@ fun PrinterSetupScreen(
                 }
 
                 item {
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                printerManager?.testPrint()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C9A7)),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) { Text("🖨️ Send Real Test Print", color = Color.Black, fontWeight = FontWeight.Bold) }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                coroutineScope.launch {
+                                    printerManager?.testPrint(forceDirect = true)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C9A7)),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) { Text("🖨️ Direct Bluetooth Test Print", color = Color.Black, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                coroutineScope.launch {
+                                    // Generate a sample test bill
+                                    val dummyBill = in.stellarforge.billing.data.model.Bill(
+                                        id = "test-print-sample",
+                                        billNo = 999999,
+                                        customerName = "Sample Customer",
+                                        totalAmount = 100.0,
+                                        paymentMode = "cash",
+                                        status = "final",
+                                        createdAt = System.currentTimeMillis()
+                                    )
+                                    printerManager?.printViaThermer(dummyBill)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF00C9A7))
+                        ) {
+                            Text("📱 Test Print via Thermer App", color = Color(0xFF00C9A7), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
