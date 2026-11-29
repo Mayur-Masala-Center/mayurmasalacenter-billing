@@ -13,10 +13,11 @@ import `in`.stellarforge.billing.data.dao.ShopSettingDao
 import `in`.stellarforge.billing.data.model.Bill
 import `in`.stellarforge.billing.data.model.BillItem
 import `in`.stellarforge.billing.sync.DebugLog
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -30,6 +31,12 @@ sealed class PrintState {
     data class Error(val message: String) : PrintState()
 }
 
+sealed class ConnectionStatus {
+    object Disconnected : ConnectionStatus()
+    object Connecting : ConnectionStatus()
+    object Connected : ConnectionStatus()
+}
+
 @Singleton
 class BluetoothPrinterManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -41,9 +48,46 @@ class BluetoothPrinterManager @Inject constructor(
     private val _printState = MutableStateFlow<PrintState>(PrintState.Idle)
     val printState: StateFlow<PrintState> = _printState
 
+    private val _connectionStatus = MutableStateFlow<ConnectionStatus>(ConnectionStatus.Disconnected)
+    val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus
+
+    // Persistent socket and synchronization
+    private var activeSocket: BluetoothSocket? = null
+    private val socketMutex = Mutex()
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var keepAliveJob: Job? = null
+
+    init {
+        // Auto-start persistent connection if a printer is saved
+        scope.launch {
+            if (isPersistentEnabled() && !getSavedPrinterMac().isNullOrBlank()) {
+                connectInternal()
+            }
+        }
+    }
+
     fun getSavedPrinterMac(): String? = prefs.getString("printer_mac", null)
-    fun savePrinterMac(mac: String) = prefs.edit().putString("printer_mac", mac).apply()
+    fun savePrinterMac(mac: String) {
+        prefs.edit().putString("printer_mac", mac).apply()
+        // Reconnect to newly saved printer
+        scope.launch {
+            disconnectInternal()
+            if (isPersistentEnabled()) {
+                connectInternal()
+            }
+        }
+    }
+
     fun getSavedPaperWidth(): Int = prefs.getString("paper_width", "80")?.toIntOrNull() ?: 80
+
+    fun isPersistentEnabled(): Boolean = prefs.getBoolean("persistent_connection", true)
+    fun setPersistentEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("persistent_connection", enabled).apply()
+        scope.launch {
+            if (enabled) connectInternal()
+            else disconnectInternal()
+        }
+    }
 
     fun isThermerEnabled(): Boolean = prefs.getBoolean("use_thermer", false)
     fun setThermerEnabled(enabled: Boolean) = prefs.edit().putBoolean("use_thermer", enabled).apply()
@@ -64,6 +108,120 @@ class BluetoothPrinterManager @Inject constructor(
         } catch (e: SecurityException) {
             DebugLog.log("BT", "Permission denied reading paired devices")
             emptyList()
+        }
+    }
+
+    fun reconnect() {
+        scope.launch {
+            disconnectInternal()
+            connectInternal()
+        }
+    }
+
+    fun disconnect() {
+        scope.launch {
+            disconnectInternal()
+        }
+    }
+
+    private suspend fun disconnectInternal() {
+        socketMutex.withLock {
+            keepAliveJob?.cancel()
+            keepAliveJob = null
+            try {
+                activeSocket?.close()
+            } catch (_: Exception) {}
+            activeSocket = null
+            _connectionStatus.value = ConnectionStatus.Disconnected
+            DebugLog.log("BT", "Printer disconnected.")
+        }
+    }
+
+    private suspend fun connectInternal(): Boolean {
+        socketMutex.withLock {
+            if (activeSocket?.isConnected == true) {
+                _connectionStatus.value = ConnectionStatus.Connected
+                return true
+            }
+
+            val mac = getSavedPrinterMac()
+            if (mac.isNullOrBlank()) {
+                _connectionStatus.value = ConnectionStatus.Disconnected
+                return false
+            }
+
+            _connectionStatus.value = ConnectionStatus.Connecting
+            DebugLog.log("BT", "Connecting to DCode printer $mac...")
+
+            val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            val adapter: BluetoothAdapter = btManager?.adapter ?: run {
+                _connectionStatus.value = ConnectionStatus.Disconnected
+                return false
+            }
+
+            if (!adapter.isEnabled) {
+                _connectionStatus.value = ConnectionStatus.Disconnected
+                return false
+            }
+
+            val device: BluetoothDevice = try {
+                adapter.getRemoteDevice(mac)
+            } catch (e: Exception) {
+                _connectionStatus.value = ConnectionStatus.Disconnected
+                return false
+            }
+
+            return try {
+                val socket = createConnectedSocket(adapter, device)
+                activeSocket = socket
+                _connectionStatus.value = ConnectionStatus.Connected
+                DebugLog.log("BT", "Persistent connection established to DCode printer.")
+                startKeepAliveLoop()
+                true
+            } catch (e: Exception) {
+                DebugLog.log("BT", "Failed to connect to printer: ${e.message}")
+                _connectionStatus.value = ConnectionStatus.Disconnected
+                false
+            }
+        }
+    }
+
+    /**
+     * Keep-Alive Heartbeat loop:
+     * Transmits a DLE EOT 1 status command (0x10, 0x04, 0x01) every 25 seconds.
+     * This keeps the DCode printer firmware active and prevents idle auto-sleep.
+     */
+    private fun startKeepAliveLoop() {
+        keepAliveJob?.cancel()
+        keepAliveJob = scope.launch {
+            while (isActive) {
+                delay(25_000) // 25 seconds
+                if (!isPersistentEnabled()) break
+
+                var isAlive = false
+                socketMutex.withLock {
+                    val socket = activeSocket
+                    if (socket != null && socket.isConnected) {
+                        try {
+                            // DLE EOT 1: ESC/POS Real-time status transmission (harmless query)
+                            socket.outputStream.write(byteArrayOf(0x10, 0x04, 0x01))
+                            socket.outputStream.flush()
+                            isAlive = true
+                        } catch (e: Exception) {
+                            DebugLog.log("BT", "Keep-alive ping failed: ${e.message}")
+                            try { socket.close() } catch (_: Exception) {}
+                            activeSocket = null
+                            _connectionStatus.value = ConnectionStatus.Disconnected
+                        }
+                    }
+                }
+
+                if (!isAlive && isPersistentEnabled()) {
+                    DebugLog.log("BT", "Connection dropped. Auto-reconnecting in 5s...")
+                    delay(5_000)
+                    connectInternal()
+                }
+            }
         }
     }
 
@@ -147,7 +305,6 @@ class BluetoothPrinterManager @Inject constructor(
      * 3. Secure RFCOMM (traditional fallback)
      */
     private fun createConnectedSocket(adapter: BluetoothAdapter, device: BluetoothDevice): BluetoothSocket {
-        // ALWAYS cancel discovery before connecting to prevent timeouts
         try { adapter.cancelDiscovery() } catch (_: SecurityException) {}
 
         var lastException: IOException? = null
@@ -199,68 +356,84 @@ class BluetoothPrinterManager @Inject constructor(
             }
 
             _printState.value = PrintState.Connecting
-            DebugLog.log("BT", "Connecting to printer $mac")
 
-            val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-            val adapter: BluetoothAdapter = btManager?.adapter ?: run {
-                _printState.value = PrintState.Error("Bluetooth adapter not available on this device.")
-                return@withContext
-            }
+            socketMutex.withLock {
+                var socket = activeSocket
+                // Reconnect if socket closed or disconnected
+                if (socket == null || !socket.isConnected) {
+                    val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+                    val adapter: BluetoothAdapter = btManager?.adapter ?: run {
+                        _printState.value = PrintState.Error("Bluetooth adapter not available on this device.")
+                        return@withContext
+                    }
 
-            if (!adapter.isEnabled) {
-                _printState.value = PrintState.Error("Bluetooth is turned off. Please turn on Bluetooth.")
-                return@withContext
-            }
+                    if (!adapter.isEnabled) {
+                        _printState.value = PrintState.Error("Bluetooth is turned off. Please turn on Bluetooth.")
+                        return@withContext
+                    }
 
-            val device: BluetoothDevice = try {
-                adapter.getRemoteDevice(mac)
-            } catch (e: Exception) {
-                _printState.value = PrintState.Error("Invalid printer address. Re-select device in Printer Setup.")
-                return@withContext
-            }
+                    val device: BluetoothDevice = try {
+                        adapter.getRemoteDevice(mac)
+                    } catch (e: Exception) {
+                        _printState.value = PrintState.Error("Invalid printer address. Re-select device in Printer Setup.")
+                        return@withContext
+                    }
 
-            var socket: BluetoothSocket? = null
-            try {
-                socket = createConnectedSocket(adapter, device)
-                _printState.value = PrintState.Printing
-                DebugLog.log("BT", "Connected. Transmitting ${bytes.size} bytes...")
-
-                val stream = socket.outputStream
-                var offset = 0
-                while (offset < bytes.size) {
-                    val chunkSize = minOf(512, bytes.size - offset)
-                    stream.write(bytes, offset, chunkSize)
-                    stream.flush()
-                    offset += chunkSize
-                    Thread.sleep(30)
+                    try {
+                        socket = createConnectedSocket(adapter, device)
+                        activeSocket = socket
+                        _connectionStatus.value = ConnectionStatus.Connected
+                        if (isPersistentEnabled()) {
+                            startKeepAliveLoop()
+                        }
+                    } catch (e: Exception) {
+                        val msg = when {
+                            e.message?.contains("refused", ignoreCase = true) == true ->
+                                "Printer refused connection. Make sure printer is powered on and not connected to another phone."
+                            e.message?.contains("timeout", ignoreCase = true) == true ->
+                                "Connection timed out. Restart printer power and unpair/re-pair in phone Bluetooth settings."
+                            else -> "Printer error: ${e.message ?: "Failed to connect"}"
+                        }
+                        DebugLog.log("BT", msg)
+                        _printState.value = PrintState.Error(msg)
+                        _connectionStatus.value = ConnectionStatus.Disconnected
+                        return@withContext
+                    }
                 }
 
-                _printState.value = PrintState.Done
-                DebugLog.log("BT", "Print completed successfully (${bytes.size} bytes sent)")
+                // Transmit bytes
+                try {
+                    _printState.value = PrintState.Printing
+                    DebugLog.log("BT", "Connected. Transmitting ${bytes.size} bytes...")
 
-            } catch (e: SecurityException) {
-                val msg = "Bluetooth permission denied. Grant Nearby Devices / Bluetooth permission in Phone Settings."
-                DebugLog.log("BT", msg)
-                _printState.value = PrintState.Error(msg)
-            } catch (e: IOException) {
-                val msg = when {
-                    e.message?.contains("refused", ignoreCase = true) == true ->
-                        "Printer refused connection. Make sure printer is powered on and not connected to another phone."
-                    e.message?.contains("timeout", ignoreCase = true) == true ->
-                        "Connection timed out. Restart printer power and unpair/re-pair in phone Bluetooth settings."
-                    e.message?.contains("broken pipe", ignoreCase = true) == true ->
-                        "Connection lost mid-print."
-                    else ->
-                        "Printer error: ${e.message ?: "Failed to connect"}. Try restarting printer."
+                    val stream = socket.outputStream
+                    var offset = 0
+                    while (offset < bytes.size) {
+                        val chunkSize = minOf(512, bytes.size - offset)
+                        stream.write(bytes, offset, chunkSize)
+                        stream.flush()
+                        offset += chunkSize
+                        Thread.sleep(25)
+                    }
+
+                    _printState.value = PrintState.Done
+                    DebugLog.log("BT", "Print completed successfully (${bytes.size} bytes sent)")
+
+                    // If persistent connection is NOT enabled, close socket now
+                    if (!isPersistentEnabled()) {
+                        try { socket.close() } catch (_: Exception) {}
+                        activeSocket = null
+                        _connectionStatus.value = ConnectionStatus.Disconnected
+                    }
+
+                } catch (e: Exception) {
+                    val msg = "Printer transmission error: ${e.message}"
+                    DebugLog.log("BT", msg)
+                    _printState.value = PrintState.Error(msg)
+                    try { socket.close() } catch (_: Exception) {}
+                    activeSocket = null
+                    _connectionStatus.value = ConnectionStatus.Disconnected
                 }
-                DebugLog.log("BT", msg)
-                _printState.value = PrintState.Error(msg)
-            } catch (e: Exception) {
-                val msg = "Printer error: ${e.message}"
-                DebugLog.log("BT", msg)
-                _printState.value = PrintState.Error(msg)
-            } finally {
-                try { socket?.close() } catch (_: IOException) {}
             }
         }
     }

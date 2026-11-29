@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import `in`.stellarforge.billing.printer.BluetoothPrinterManager
+import `in`.stellarforge.billing.printer.ConnectionStatus
 import `in`.stellarforge.billing.printer.PrintState
 import kotlinx.coroutines.launch
 
@@ -40,8 +42,10 @@ fun PrinterSetupScreen(
     var selectedMac by remember { mutableStateOf(printerManager?.getSavedPrinterMac()) }
     var paperWidth by remember { mutableStateOf(printerManager?.getSavedPaperWidth()?.toString() ?: "80") }
     var useThermer by remember { mutableStateOf(printerManager?.isThermerEnabled() ?: false) }
+    var isPersistent by remember { mutableStateOf(printerManager?.isPersistentEnabled() ?: true) }
     val isThermerInstalled = remember { printerManager?.isThermerInstalled() ?: false }
     val printState by (printerManager?.printState ?: kotlinx.coroutines.flow.MutableStateFlow(PrintState.Idle)).collectAsState()
+    val connectionStatus by (printerManager?.connectionStatus ?: kotlinx.coroutines.flow.MutableStateFlow(ConnectionStatus.Disconnected)).collectAsState()
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         hasPermission = perms.values.all { it }
@@ -59,24 +63,46 @@ fun PrinterSetupScreen(
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
-            // Print status message
+            // Persistent Connection Status Card
             item {
-                when (val state = printState) {
-                    is PrintState.Connecting -> Text("⏳ Connecting to printer...", color = Color(0xFF00C9A7), fontSize = 13.sp)
-                    is PrintState.Printing -> Text("🖨️ Printing...", color = Color(0xFF00C9A7), fontSize = 13.sp)
-                    is PrintState.Done -> Text("✅ Print completed successfully!", color = Color(0xFF00C9A7), fontSize = 13.sp)
-                    is PrintState.Error -> {
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFF6B6B).copy(alpha = 0.15f))) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("⚠️ ${state.message}", color = Color(0xFFFF6B6B), fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                Button(
-                                    onClick = { coroutineScope.launch { printerManager?.testPrint() } },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6B6B))
-                                ) { Text("Retry", color = Color.White, fontSize = 12.sp) }
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Persistent Connection (Keep-Alive)", fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Spacer(Modifier.height(4.dp))
+                                val (statusText, statusColor) = when (connectionStatus) {
+                                    is ConnectionStatus.Connected -> "🟢 Connected & Active" to Color(0xFF00C9A7)
+                                    is ConnectionStatus.Connecting -> "⏳ Connecting..." to Color(0xFFE3B341)
+                                    is ConnectionStatus.Disconnected -> "🔴 Disconnected" to Color(0xFFFF6B6B)
+                                }
+                                Text(statusText, color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(2.dp))
+                                Text("Sends keep-alive pings so DCode printer never sleeps", color = Color(0xFF8B949E), fontSize = 11.sp)
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (connectionStatus is ConnectionStatus.Connected) {
+                                    OutlinedButton(
+                                        onClick = { printerManager?.disconnect() },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(36.dp)
+                                    ) { Text("Disconnect", color = Color(0xFFFF6B6B), fontSize = 12.sp) }
+                                } else {
+                                    Button(
+                                        onClick = { printerManager?.reconnect() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C9A7)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(36.dp)
+                                    ) { Text("Connect", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                                }
                             }
                         }
                     }
-                    else -> {}
                 }
             }
 

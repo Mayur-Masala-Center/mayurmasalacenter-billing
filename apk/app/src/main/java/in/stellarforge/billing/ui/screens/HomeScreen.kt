@@ -160,6 +160,33 @@ fun HomeScreen(
                         color = Color(0xFF8B949E),
                         modifier = Modifier.weight(1f)
                     )
+
+                    // Live Printer status indicator
+                    val printerConnection by (printerManager?.connectionStatus ?: kotlinx.coroutines.flow.MutableStateFlow(in.stellarforge.billing.printer.ConnectionStatus.Disconnected)).collectAsState()
+                    val printerText = when (printerConnection) {
+                        is in.stellarforge.billing.printer.ConnectionStatus.Connected -> "🖨️ Ready"
+                        is in.stellarforge.billing.printer.ConnectionStatus.Connecting -> "🖨️ Connecting..."
+                        is in.stellarforge.billing.printer.ConnectionStatus.Disconnected -> "🖨️ Offline"
+                    }
+                    val printerColor = when (printerConnection) {
+                        is in.stellarforge.billing.printer.ConnectionStatus.Connected -> Color(0xFF00C9A7)
+                        is in.stellarforge.billing.printer.ConnectionStatus.Connecting -> Color(0xFFE3B341)
+                        is in.stellarforge.billing.printer.ConnectionStatus.Disconnected -> Color(0xFF8B949E)
+                    }
+                    Text(
+                        printerText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = printerColor,
+                        modifier = Modifier
+                            .clickable {
+                                if (printerConnection is in.stellarforge.billing.printer.ConnectionStatus.Disconnected) {
+                                    printerManager?.reconnect()
+                                }
+                            }
+                            .padding(end = 8.dp)
+                    )
+
                     IconButton(
                         onClick = { SyncScheduler.enqueueFullResync(context) },
                         modifier = Modifier.size(24.dp)
