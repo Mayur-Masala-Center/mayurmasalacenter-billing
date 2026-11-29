@@ -128,10 +128,15 @@ abstract class AppDatabase : RoomDatabase() {
         now: Long = System.currentTimeMillis()
     ) {
         val bill = billDao().getBillById(billId) ?: return
+        // Format now as ISO 8601 string for Supabase timestamp columns
+        val isoNow = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .format(java.util.Date(now))
+
         val updatedBill = bill.copy(
             status = "cancelled",
             cancelReason = reason,
-            cancelledAt = now.toString(),
+            cancelledAt = isoNow,
             updatedAt = now,
             syncStatus = "pending"
         )
@@ -172,20 +177,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        // Outbox for bill cancel and sales_ledger cancel
+        // Outbox: bill cancel — cancelled_at must be ISO string, not epoch millis
         syncOutboxDao().insertOutbox(SyncOutbox(
             id = java.util.UUID.randomUUID().toString(),
             tableName = "bills",
             recordId = billId,
             operation = "update",
-            payloadJson = """{"id":"$billId","status":"cancelled","cancel_reason":"$reason","cancelled_at":"$now"}"""
+            payloadJson = """{"id":"$billId","status":"cancelled","cancel_reason":"$reason","cancelled_at":"$isoNow"}"""
         ))
-        syncOutboxDao().insertOutbox(SyncOutbox(
-            id = java.util.UUID.randomUUID().toString(),
-            tableName = "sales_ledger",
-            recordId = billId,
-            operation = "update",
-            payloadJson = """{"source_id":"$billId","source_type":"bill","status":"cancelled"}"""
-        ))
+
+        // Outbox: sales_ledger cancel — must include all NOT NULL fields (amount, sale_date, payment_mode)
+        val salesRow = salesLedgerDao().getByBillId(billId)
+        if (salesRow != null) {
+            syncOutboxDao().insertOutbox(SyncOutbox(
+                id = java.util.UUID.randomUUID().toString(),
+                tableName = "sales_ledger",
+                recordId = salesRow.id,
+                operation = "update",
+                payloadJson = """{"id":"${salesRow.id}","source_id":"$billId","source_type":"bill","amount":${salesRow.amount},"sale_date":"${salesRow.saleDate}","payment_mode":"${salesRow.paymentMode}","status":"cancelled","device_id":"${salesRow.deviceId}"}"""
+            ))
+        }
     }
 }
