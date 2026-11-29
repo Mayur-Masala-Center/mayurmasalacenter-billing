@@ -29,6 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import `in`.stellarforge.billing.auth.AppUser
 import `in`.stellarforge.billing.data.model.Bill
 import `in`.stellarforge.billing.printer.BluetoothPrinterManager
+import `in`.stellarforge.billing.printer.ConnectionStatus
 import `in`.stellarforge.billing.sync.SyncScheduler
 import `in`.stellarforge.billing.sync.SyncState
 import `in`.stellarforge.billing.sync.SyncStatusMonitor
@@ -162,16 +163,17 @@ fun HomeScreen(
                     )
 
                     // Live Printer status indicator
-                    val printerConnection by (printerManager?.connectionStatus ?: kotlinx.coroutines.flow.MutableStateFlow(in.stellarforge.billing.printer.ConnectionStatus.Disconnected)).collectAsState()
+                    val defaultDisconnectedFlow = remember { kotlinx.coroutines.flow.MutableStateFlow<ConnectionStatus>(ConnectionStatus.Disconnected) }
+                    val printerConnection by (printerManager?.connectionStatus ?: defaultDisconnectedFlow).collectAsState()
                     val printerText = when (printerConnection) {
-                        is in.stellarforge.billing.printer.ConnectionStatus.Connected -> "🖨️ Ready"
-                        is in.stellarforge.billing.printer.ConnectionStatus.Connecting -> "🖨️ Connecting..."
-                        is in.stellarforge.billing.printer.ConnectionStatus.Disconnected -> "🖨️ Offline"
+                        is ConnectionStatus.Connected -> "🖨️ Ready"
+                        is ConnectionStatus.Connecting -> "🖨️ Connecting..."
+                        is ConnectionStatus.Disconnected -> "🖨️ Offline"
                     }
                     val printerColor = when (printerConnection) {
-                        is in.stellarforge.billing.printer.ConnectionStatus.Connected -> Color(0xFF00C9A7)
-                        is in.stellarforge.billing.printer.ConnectionStatus.Connecting -> Color(0xFFE3B341)
-                        is in.stellarforge.billing.printer.ConnectionStatus.Disconnected -> Color(0xFF8B949E)
+                        is ConnectionStatus.Connected -> Color(0xFF00C9A7)
+                        is ConnectionStatus.Connecting -> Color(0xFFE3B341)
+                        is ConnectionStatus.Disconnected -> Color(0xFF8B949E)
                     }
                     Text(
                         printerText,
@@ -180,7 +182,7 @@ fun HomeScreen(
                         color = printerColor,
                         modifier = Modifier
                             .clickable {
-                                if (printerConnection is in.stellarforge.billing.printer.ConnectionStatus.Disconnected) {
+                                if (printerConnection is ConnectionStatus.Disconnected) {
                                     printerManager?.reconnect()
                                 }
                             }

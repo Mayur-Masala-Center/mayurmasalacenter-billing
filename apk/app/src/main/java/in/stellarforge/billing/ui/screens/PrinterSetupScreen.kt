@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import `in`.stellarforge.billing.data.model.Bill
 import `in`.stellarforge.billing.printer.BluetoothPrinterManager
 import `in`.stellarforge.billing.printer.ConnectionStatus
 import `in`.stellarforge.billing.printer.PrintState
@@ -44,8 +45,10 @@ fun PrinterSetupScreen(
     var useThermer by remember { mutableStateOf(printerManager?.isThermerEnabled() ?: false) }
     var isPersistent by remember { mutableStateOf(printerManager?.isPersistentEnabled() ?: true) }
     val isThermerInstalled = remember { printerManager?.isThermerInstalled() ?: false }
-    val printState by (printerManager?.printState ?: kotlinx.coroutines.flow.MutableStateFlow(PrintState.Idle)).collectAsState()
-    val connectionStatus by (printerManager?.connectionStatus ?: kotlinx.coroutines.flow.MutableStateFlow(ConnectionStatus.Disconnected)).collectAsState()
+    val defaultPrintStateFlow = remember { kotlinx.coroutines.flow.MutableStateFlow<PrintState>(PrintState.Idle) }
+    val printState by (printerManager?.printState ?: defaultPrintStateFlow).collectAsState()
+    val defaultConnectionFlow = remember { kotlinx.coroutines.flow.MutableStateFlow<ConnectionStatus>(ConnectionStatus.Disconnected) }
+    val connectionStatus by (printerManager?.connectionStatus ?: defaultConnectionFlow).collectAsState()
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         hasPermission = perms.values.all { it }
@@ -227,7 +230,7 @@ fun PrinterSetupScreen(
                             onClick = {
                                 coroutineScope.launch {
                                     // Generate a sample test bill
-                                    val dummyBill = in.stellarforge.billing.data.model.Bill(
+                                    val dummyBill = Bill(
                                         id = "test-print-sample",
                                         billNo = 999999,
                                         customerName = "Sample Customer",
