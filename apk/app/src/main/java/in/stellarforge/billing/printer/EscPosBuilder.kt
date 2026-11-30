@@ -25,7 +25,11 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
 
     // ESC/POS command bytes
     private fun esc(vararg bytes: Int) { bytes.forEach { out.write(it) } }
-    fun reset() { esc(0x1B, 0x40) }
+    fun reset() {
+        esc(0x1B, 0x40)          // ESC @ : Initialize printer
+        esc(0x1B, 0x47, 0x01)    // ESC G 1 : Double-strike mode ON (rich, dark thermal heating)
+        esc(0x1D, 0x45, 0x03)    // GS E 3 : Print density / darkness level 3 (max darkness)
+    }
     fun align(a: Int) { esc(0x1B, 0x61, a) }   // 0=left, 1=centre, 2=right
     fun bold(on: Boolean) { esc(0x1B, 0x45, if (on) 1 else 0) }
     fun doubleHeight(on: Boolean) { esc(0x1B, 0x21, if (on) 0x10 else 0x00) }
@@ -66,7 +70,7 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
     /**
      * Convert a Bitmap to 1-bit ESC/POS raster (GS v 0).
      */
-    fun rasterImage(bmp: Bitmap) {
+    fun rasterImage(bmp: Bitmap, threshold: Int = 165) {
         val w = bmp.width.coerceAtMost(dotWidth)
         val h = bmp.height
         val bytesPerRow = (w + 7) / 8
@@ -84,7 +88,7 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
                     if (x < w) {
                         val pixel = bmp.getPixel(x, y)
                         val luminance = (Color.red(pixel) * 0.299 + Color.green(pixel) * 0.587 + Color.blue(pixel) * 0.114).toInt()
-                        if (luminance < 128) b = b or (1 shl (7 - bit)) // dark pixel → 1
+                        if (luminance < threshold) b = b or (1 shl (7 - bit)) // dark pixel → 1
                     }
                 }
                 out.write(b)
@@ -135,16 +139,22 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
         out.reset()
         reset()
 
-        // 1. Logo
+        // 1. Logo (scaled to 70% width and centered)
         if (logoBitmap != null) {
-            align(1)
-            val scaled = Bitmap.createScaledBitmap(
-                logoBitmap,
-                dotWidth,
-                (logoBitmap.height.toFloat() / logoBitmap.width * dotWidth).toInt(),
-                true
-            )
-            rasterImage(scaled)
+            val targetWidth = (dotWidth * 0.70f).toInt()
+            val targetHeight = (logoBitmap.height.toFloat() / logoBitmap.width * targetWidth).toInt()
+            val scaled = Bitmap.createScaledBitmap(logoBitmap, targetWidth, targetHeight, true)
+
+            // Draw scaled logo centered on a full dotWidth white canvas
+            val centeredBmp = Bitmap.createBitmap(dotWidth, targetHeight, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(centeredBmp)
+            canvas.drawColor(Color.WHITE)
+            val xOffset = (dotWidth - targetWidth) / 2f
+            canvas.drawBitmap(scaled, xOffset, 0f, null)
+            scaled.recycle()
+
+            rasterImage(centeredBmp, threshold = 175)
+            centeredBmp.recycle()
             feed(1)
         }
 
@@ -229,7 +239,7 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
         text("Quality Masala & Pooja Items")
         text("Billing by Stellar Forge")
         text("(www.stellarforgetech.in)")
-        feed(3)
+        feed(6) // 6 lines of feed to safely clear the physical distance to the cutter blade
         cut()
 
         return out.toByteArray()

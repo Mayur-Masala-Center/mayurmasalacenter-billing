@@ -292,7 +292,7 @@ class BluetoothPrinterManager @Inject constructor(
         builder.text("UPI Scan Test OK")
         builder.separator(dashed = false)
 
-        builder.feed(3)
+        builder.feed(6)
         builder.cut()
 
         sendBytesToPrinter(builder.build())
