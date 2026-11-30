@@ -139,9 +139,9 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
         out.reset()
         reset()
 
-        // 1. Logo (scaled to 70% width and centered)
+        // 1. Logo (scaled to 75% width and centered)
         if (logoBitmap != null) {
-            val targetWidth = (dotWidth * 0.70f).toInt()
+            val targetWidth = (dotWidth * 0.75f).toInt()
             val targetHeight = (logoBitmap.height.toFloat() / logoBitmap.width * targetWidth).toInt()
             val scaled = Bitmap.createScaledBitmap(logoBitmap, targetWidth, targetHeight, true)
 
