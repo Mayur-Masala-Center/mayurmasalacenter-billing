@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -92,6 +93,10 @@ fun NewBillScreen(
     var formItemName by remember { mutableStateOf("") }
     var formPrice by remember { mutableStateOf("") }
     var formQty by remember { mutableStateOf(TextFieldValue("1")) }
+    var editingLine by remember { mutableStateOf<LineItem?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editPrice by remember { mutableStateOf("") }
+    var editQuantity by remember { mutableStateOf("") }
 
     // Item suggestions & frequent items from items table + past bills
     val allItemNames = remember(items, bills) {
@@ -532,7 +537,8 @@ fun NewBillScreen(
                 }
 
                 // CART ITEMS LIST
-                itemsIndexed(state.lines.filter { it.itemName.isNotBlank() }) { index, line ->
+                itemsIndexed(state.lines.filter { it.itemName.isNotBlank() }, key = { _, line -> line.id }) { _, line ->
+                    val lineIndex = state.lines.indexOfFirst { it.id == line.id }
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFFEAE6DC)),
                         shape = RoundedCornerShape(10.dp),
@@ -560,9 +566,9 @@ fun NewBillScreen(
                                 IconButton(
                                     onClick = {
                                         if (line.quantity > 1) {
-                                            viewModel.updateLine(index, line.copy(quantity = line.quantity - 1))
+                                            if (lineIndex >= 0) viewModel.updateLine(lineIndex, line.copy(quantity = line.quantity - 1))
                                         } else {
-                                            viewModel.removeLine(index)
+                                            if (lineIndex >= 0) viewModel.removeLine(lineIndex)
                                         }
                                     },
                                     modifier = Modifier.size(28.dp)
@@ -571,7 +577,7 @@ fun NewBillScreen(
                                 }
                                 Text("${line.quantity}", color = Color(0xFF252820), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
                                 IconButton(
-                                    onClick = { viewModel.updateLine(index, line.copy(quantity = line.quantity + 1)) },
+                                    onClick = { if (lineIndex >= 0) viewModel.updateLine(lineIndex, line.copy(quantity = line.quantity + 1)) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = "+", tint = Color(0xFF252820), modifier = Modifier.size(14.dp))
@@ -583,11 +589,23 @@ fun NewBillScreen(
                             val lineTotal = (line.itemPrice.toDoubleOrNull() ?: 0.0) * line.quantity
                             Text("₹${String.format(Locale.US, "%.2f", lineTotal)}", fontWeight = FontWeight.Bold, color = Color(0xFF252820), fontSize = 15.sp)
 
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(2.dp))
 
                             IconButton(
-                                onClick = { viewModel.removeLine(index) },
-                                modifier = Modifier.size(28.dp)
+                                onClick = {
+                                    editName = line.itemName
+                                    editPrice = line.itemPrice
+                                    editQuantity = line.quantity.toString()
+                                    editingLine = line
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit item", tint = Color(0xFF006B56), modifier = Modifier.size(18.dp))
+                            }
+
+                            IconButton(
+                                onClick = { if (lineIndex >= 0) viewModel.removeLine(lineIndex) },
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = "Delete", tint = Color(0xFFFF6B6B), modifier = Modifier.size(18.dp))
                             }
@@ -722,6 +740,55 @@ fun NewBillScreen(
                 }
             }
         }
+    }
+
+    editingLine?.let { line ->
+        AlertDialog(
+            onDismissRequest = { editingLine = null },
+            title = { Text("Edit item") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Item name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editPrice,
+                        onValueChange = { editPrice = it },
+                        label = { Text("Unit price (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editQuantity,
+                        onValueChange = { editQuantity = it.filter(Char::isDigit) },
+                        label = { Text("Quantity") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val index = state.lines.indexOfFirst { it.id == line.id }
+                        val price = editPrice.toDoubleOrNull()
+                        val quantity = editQuantity.toIntOrNull()
+                        if (index >= 0 && editName.isNotBlank() && price != null && price > 0 && quantity != null && quantity > 0) {
+                            viewModel.updateLine(index, line.copy(itemName = editName.trim(), itemPrice = editPrice, quantity = quantity))
+                            editingLine = null
+                        }
+                    },
+                    enabled = editName.isNotBlank() && (editPrice.toDoubleOrNull() ?: 0.0) > 0 && (editQuantity.toIntOrNull() ?: 0) > 0
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingLine = null }) { Text("Cancel") } }
+        )
     }
 }
 
