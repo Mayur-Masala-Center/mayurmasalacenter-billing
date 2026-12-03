@@ -184,8 +184,9 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
         // name; a five-column layout can exceed the printable width on some
         // printers and cause the final cents digits to wrap onto the next line.
         bold(true)
-        text("${padRight("Item", charCols - 10)}${padLeft("Amt", 10)}")
-        text("  ${padRight("Qty", 8)}${padLeft("Rate", charCols - 10)}")
+        val itemColWidth = (charCols - 25).coerceAtLeast(1)
+        val h = "${padRight("#", 2)} ${padRight("Item", itemColWidth)} ${padLeft("Qty", 4)} ${padLeft("Rate", 7)} ${padLeft("Amt", 8)}"
+        text(h)
         bold(false)
         separator(true)
 
@@ -194,14 +195,12 @@ class EscPosBuilder(private val paperWidthMm: Int = 80) {
         items.forEachIndexed { i, item ->
             val amt = item.itemPrice * item.quantity
             subtotal += amt
-            val num = "${i + 1}. "
-            val nameWidth = (charCols - 13).coerceAtLeast(1)
-            val name = item.itemName.take(nameWidth)
-            val amount = String.format(Locale.US, "%.2f", amt)
-            text("${padRight("$num$name", charCols - 10)}${padLeft(amount, 10)}")
-            val qty = "Qty ${item.quantity}"
-            val rate = "Rate ${String.format(Locale.US, "%.2f", item.itemPrice)}"
-            text("  ${padRight(qty, charCols - rate.length)}$rate")
+            val num = padRight("${i + 1}", 2)
+            val name = padRight(item.itemName, itemColWidth)
+            val qty = padLeft("${item.quantity}", 4)
+            val rate = padLeft(String.format(Locale.US, "%.2f", item.itemPrice), 7)
+            val amtS = padLeft(String.format(Locale.US, "%.2f", amt), 8)
+            text("$num $name $qty $rate $amtS")
         }
 
         separator(false)

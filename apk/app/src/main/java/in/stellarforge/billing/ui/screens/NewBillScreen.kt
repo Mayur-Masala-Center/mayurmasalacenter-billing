@@ -11,6 +11,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -84,7 +91,7 @@ fun NewBillScreen(
     // Input form state for "Add to Bill"
     var formItemName by remember { mutableStateOf("") }
     var formPrice by remember { mutableStateOf("") }
-    var formQty by remember { mutableStateOf("1") }
+    var formQty by remember { mutableStateOf(TextFieldValue("1")) }
 
     // Item suggestions & frequent items from items table + past bills
     val allItemNames = remember(items, bills) {
@@ -153,16 +160,16 @@ fun NewBillScreen(
     val totalItemCount = validLines.sumOf { it.quantity }
 
     Scaffold(
-        containerColor = Color(0xFF0D1117),
+        containerColor = Color(0xFFF4F1E9),
         topBar = {
             TopAppBar(
-                title = { Text("New Bill", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                title = { Text("New Bill", color = Color(0xFF252820), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFF252820))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF161B22))
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFEAE6DC))
             )
         }
     ) { padding ->
@@ -178,15 +185,15 @@ fun NewBillScreen(
             ) {
                 Text("🧾", fontSize = 56.sp)
                 Spacer(Modifier.height(16.dp))
-                Text("Start New Bill", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Enter customer name to proceed", color = Color(0xFF8B949E), fontSize = 14.sp)
+                Text("Start New Bill", color = Color(0xFF252820), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Enter customer name to proceed", color = Color(0xFF6B6D64), fontSize = 14.sp)
                 Spacer(Modifier.height(24.dp))
 
                 OutlinedTextField(
                     value = state.customerName,
                     onValueChange = viewModel::updateCustomer,
-                    label = { Text("Customer Name *", color = Color(0xFF8B949E)) },
-                    placeholder = { Text("e.g. Ramesh", color = Color(0xFF484F58)) },
+                    label = { Text("Customer Name *", color = Color(0xFF6B6D64)) },
+                    placeholder = { Text("e.g. Ramesh", color = Color(0xFF92948B)) },
                     singleLine = true,
                     colors = fieldColors(),
                     modifier = Modifier.fillMaxWidth(),
@@ -199,7 +206,7 @@ fun NewBillScreen(
                     Text(
                         if (state.customerName.isBlank()) "Recent customers" else "Matching customers",
                         fontSize = 11.sp,
-                        color = Color(0xFF8B949E),
+                        color = Color(0xFF6B6D64),
                         modifier = Modifier.align(Alignment.Start)
                     )
                     Spacer(Modifier.height(6.dp))
@@ -213,15 +220,15 @@ fun NewBillScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF161B22))
-                                    .border(1.dp, Color(0xFF30363D), RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFEAE6DC))
+                                    .border(1.dp, Color(0xFFD5D0C5), RoundedCornerShape(8.dp))
                                     .clickable {
                                         viewModel.updateCustomer(name)
                                         hasStarted = true
                                     }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Text(name, color = Color.White, fontSize = 12.sp)
+                                Text(name, color = Color(0xFF252820), fontSize = 12.sp)
                             }
                         }
                     }
@@ -260,7 +267,7 @@ fun NewBillScreen(
                             "CUSTOMER",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF8B949E),
+                            color = Color(0xFF6B6D64),
                             letterSpacing = 1.sp
                         )
                         Spacer(Modifier.height(2.dp))
@@ -268,7 +275,7 @@ fun NewBillScreen(
                             state.customerName.ifBlank { "Customer" },
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color(0xFF252820)
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -280,7 +287,7 @@ fun NewBillScreen(
                         Text(
                             "$totalItemCount item${if (totalItemCount == 1) "" else "s"}",
                             fontSize = 13.sp,
-                            color = Color(0xFF8B949E)
+                            color = Color(0xFF6B6D64)
                         )
                     }
                 }
@@ -288,7 +295,7 @@ fun NewBillScreen(
                 // Billing Date Row Card
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAE6DC)),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -306,22 +313,22 @@ fun NewBillScreen(
                                     "BILLING DATE",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF8B949E),
+                                    color = Color(0xFF6B6D64),
                                     letterSpacing = 0.5.sp
                                 )
                             }
                             OutlinedButton(
                                 onClick = { datePickerDialog.show() },
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF0D1117)),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFF4F1E9)),
                                 border = ButtonDefaults.outlinedButtonBorder.copy(
-                                    brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF30363D))
+                                    brush = androidx.compose.ui.graphics.SolidColor(Color(0xFFD5D0C5))
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                             ) {
-                                Text(state.billingDate, color = Color.White, fontSize = 13.sp)
+                                Text(state.billingDate, color = Color(0xFF252820), fontSize = 13.sp)
                                 Spacer(Modifier.width(6.dp))
-                                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = Color(0xFF8B949E), modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = Color(0xFF6B6D64), modifier = Modifier.size(14.dp))
                             }
                         }
                     }
@@ -330,7 +337,7 @@ fun NewBillScreen(
                 // ITEM INPUT CARD (Type or pick an item, live suggestions, frequent chips, price, qty, + Add to Bill)
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAE6DC)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -339,7 +346,7 @@ fun NewBillScreen(
                                 "ITEM NAME",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF8B949E),
+                                color = Color(0xFF6B6D64),
                                 letterSpacing = 0.5.sp
                             )
                             Spacer(Modifier.height(6.dp))
@@ -347,7 +354,7 @@ fun NewBillScreen(
                             OutlinedTextField(
                                 value = formItemName,
                                 onValueChange = { formItemName = it },
-                                placeholder = { Text("Type or pick an item", color = Color(0xFF484F58), fontSize = 14.sp) },
+                                placeholder = { Text("Type or pick an item", color = Color(0xFF92948B), fontSize = 14.sp) },
                                 singleLine = true,
                                 colors = fieldColors(),
                                 modifier = Modifier.fillMaxWidth(),
@@ -379,7 +386,7 @@ fun NewBillScreen(
                             } else if (frequentItems.isNotEmpty() && formItemName.isBlank()) {
                                 // Frequent items chips when input is empty
                                 Spacer(Modifier.height(8.dp))
-                                Text("Frequent items", fontSize = 11.sp, color = Color(0xFF8B949E))
+                                Text("Frequent items", fontSize = 11.sp, color = Color(0xFF6B6D64))
                                 Spacer(Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier
@@ -391,12 +398,12 @@ fun NewBillScreen(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0xFF0D1117))
-                                                .border(1.dp, Color(0xFF30363D), RoundedCornerShape(8.dp))
+                                                .background(Color(0xFFF4F1E9))
+                                                .border(1.dp, Color(0xFFD5D0C5), RoundedCornerShape(8.dp))
                                                 .clickable { formItemName = name }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
-                                            Text(name, color = Color.White, fontSize = 12.sp)
+                                            Text(name, color = Color(0xFF252820), fontSize = 12.sp)
                                         }
                                     }
                                 }
@@ -411,12 +418,12 @@ fun NewBillScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("PRICE (₹)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8B949E))
+                                    Text("PRICE (₹)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B6D64))
                                     Spacer(Modifier.height(4.dp))
                                     OutlinedTextField(
                                         value = formPrice,
                                         onValueChange = { formPrice = it },
-                                        placeholder = { Text("0.00", color = Color(0xFF484F58)) },
+                                        placeholder = { Text("0.00", color = Color(0xFF92948B)) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
                                         colors = fieldColors(),
@@ -426,35 +433,60 @@ fun NewBillScreen(
                                 }
 
                                 Column(modifier = Modifier.width(110.dp)) {
-                                    Text("QTY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8B949E))
+                                    Text("QTY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B6D64))
                                     Spacer(Modifier.height(4.dp))
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp)
-                                            .border(1.dp, Color(0xFF30363D), RoundedCornerShape(8.dp))
-                                            .background(Color(0xFF0D1117)),
+                                            .border(1.dp, Color(0xFFD5D0C5), RoundedCornerShape(8.dp))
+                                            .background(Color(0xFFF4F1E9)),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         IconButton(
                                             onClick = {
-                                                val q = (formQty.toIntOrNull() ?: 1) - 1
-                                                if (q >= 1) formQty = q.toString()
+                                                val q = (formQty.text.toIntOrNull() ?: 1) - 1
+                                                if (q >= 1) formQty = TextFieldValue(q.toString())
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(Icons.Default.Remove, contentDescription = "-", tint = Color(0xFF8B949E), modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Remove, contentDescription = "-", tint = Color(0xFF6B6D64), modifier = Modifier.size(16.dp))
                                         }
-                                        Text(formQty, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        val qtyFocusRequester = remember { FocusRequester() }
+                                        BasicTextField(
+                                            value = formQty,
+                                            onValueChange = { value ->
+                                                val digits = value.text.filter(Char::isDigit)
+                                                formQty = value.copy(text = digits, selection = TextRange(digits.length))
+                                            },
+                                            modifier = Modifier
+                                                .widthIn(min = 24.dp, max = 38.dp)
+                                                .focusRequester(qtyFocusRequester)
+                                                .pointerInput(Unit) {
+                                                    detectTapGestures {
+                                                        formQty = formQty.copy(selection = TextRange(0, formQty.text.length))
+                                                        qtyFocusRequester.requestFocus()
+                                                    }
+                                                },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            textStyle = androidx.compose.ui.text.TextStyle(
+                                                color = Color(0xFF252820), fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            ),
+                                            decorationBox = { innerTextField ->
+                                                Box(contentAlignment = Alignment.Center) { innerTextField() }
+                                            }
+                                        )
                                         IconButton(
                                             onClick = {
-                                                val q = (formQty.toIntOrNull() ?: 1) + 1
-                                                formQty = q.toString()
+                                                val q = (formQty.text.toIntOrNull() ?: 1) + 1
+                                                formQty = TextFieldValue(q.toString())
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(Icons.Default.Add, contentDescription = "+", tint = Color(0xFF8B949E), modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Add, contentDescription = "+", tint = Color(0xFF6B6D64), modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -467,7 +499,7 @@ fun NewBillScreen(
                                 onClick = {
                                     val name = formItemName.trim()
                                     val price = formPrice.toDoubleOrNull()
-                                    val qty = formQty.toIntOrNull() ?: 1
+                                    val qty = formQty.text.toIntOrNull() ?: 1
                                     if (name.isNotBlank() && price != null && price > 0) {
                                         val existingIndex = state.lines.indexOfFirst { it.itemName.equals(name, ignoreCase = true) && it.itemPrice == formPrice }
                                         if (existingIndex >= 0) {
@@ -485,7 +517,7 @@ fun NewBillScreen(
                                         }
                                         formItemName = ""
                                         formPrice = ""
-                                        formQty = "1"
+                                        formQty = TextFieldValue("1")
                                     }
                                 },
                                 enabled = formItemName.isNotBlank() && formPrice.toDoubleOrNull() != null && formPrice.toDouble() > 0,
@@ -502,7 +534,7 @@ fun NewBillScreen(
                 // CART ITEMS LIST
                 itemsIndexed(state.lines.filter { it.itemName.isNotBlank() }) { index, line ->
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAE6DC)),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -513,16 +545,16 @@ fun NewBillScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(line.itemName, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+                                Text(line.itemName, fontWeight = FontWeight.Bold, color = Color(0xFF252820), fontSize = 15.sp)
                                 Spacer(Modifier.height(2.dp))
-                                Text("₹${line.itemPrice} each", fontSize = 12.sp, color = Color(0xFF8B949E))
+                                Text("₹${line.itemPrice} each", fontSize = 12.sp, color = Color(0xFF6B6D64))
                             }
 
                             // Qty controls
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .border(1.dp, Color(0xFF30363D), RoundedCornerShape(6.dp))
+                                    .border(1.dp, Color(0xFFD5D0C5), RoundedCornerShape(6.dp))
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 IconButton(
@@ -535,21 +567,21 @@ fun NewBillScreen(
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Default.Remove, contentDescription = "-", tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.Remove, contentDescription = "-", tint = Color(0xFF252820), modifier = Modifier.size(14.dp))
                                 }
-                                Text("${line.quantity}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                                Text("${line.quantity}", color = Color(0xFF252820), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
                                 IconButton(
                                     onClick = { viewModel.updateLine(index, line.copy(quantity = line.quantity + 1)) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Default.Add, contentDescription = "+", tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.Add, contentDescription = "+", tint = Color(0xFF252820), modifier = Modifier.size(14.dp))
                                 }
                             }
 
                             Spacer(Modifier.width(12.dp))
 
                             val lineTotal = (line.itemPrice.toDoubleOrNull() ?: 0.0) * line.quantity
-                            Text("₹${String.format(Locale.US, "%.2f", lineTotal)}", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+                            Text("₹${String.format(Locale.US, "%.2f", lineTotal)}", fontWeight = FontWeight.Bold, color = Color(0xFF252820), fontSize = 15.sp)
 
                             Spacer(Modifier.width(8.dp))
 
@@ -567,14 +599,14 @@ fun NewBillScreen(
                 if (validLines.isNotEmpty()) {
                     item {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAE6DC)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Subtotal", color = Color(0xFF8B949E), fontSize = 14.sp)
-                                    Text("₹${String.format(Locale.US, "%.2f", subtotal)}", color = Color.White, fontSize = 14.sp)
+                                    Text("Subtotal", color = Color(0xFF6B6D64), fontSize = 14.sp)
+                                    Text("₹${String.format(Locale.US, "%.2f", subtotal)}", color = Color(0xFF252820), fontSize = 14.sp)
                                 }
 
                                 Spacer(Modifier.height(10.dp))
@@ -584,11 +616,11 @@ fun NewBillScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("DISCOUNT (₹)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF8B949E))
+                                    Text("DISCOUNT (₹)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6B6D64))
                                     OutlinedTextField(
                                         value = state.discountAmt,
                                         onValueChange = viewModel::updateDiscountAmt,
-                                        placeholder = { Text("0", color = Color(0xFF484F58)) },
+                                        placeholder = { Text("0", color = Color(0xFF92948B)) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
                                         colors = fieldColors(),
@@ -611,13 +643,13 @@ fun NewBillScreen(
                                             checkmarkColor = Color.Black
                                         )
                                     )
-                                    Text("Round off to nearest ₹", color = Color(0xFF8B949E), fontSize = 13.sp)
+                                    Text("Round off to nearest ₹", color = Color(0xFF6B6D64), fontSize = 13.sp)
                                 }
 
-                                HorizontalDivider(color = Color(0xFF30363D), modifier = Modifier.padding(vertical = 10.dp))
+                                HorizontalDivider(color = Color(0xFFD5D0C5), modifier = Modifier.padding(vertical = 10.dp))
 
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Total", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
+                                    Text("Total", fontWeight = FontWeight.Bold, color = Color(0xFF252820), fontSize = 18.sp)
                                     Text("₹${String.format(Locale.US, "%.2f", total)}", fontWeight = FontWeight.Bold, color = Color(0xFF00C9A7), fontSize = 20.sp)
                                 }
                             }
@@ -645,12 +677,12 @@ fun NewBillScreen(
                                 enabled = !state.isSaving && validLines.isNotEmpty(),
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF161B22)),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFEAE6DC)),
                                 border = ButtonDefaults.outlinedButtonBorder.copy(
-                                    brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF30363D))
+                                    brush = androidx.compose.ui.graphics.SolidColor(Color(0xFFD5D0C5))
                                 )
                             ) {
-                                Text("💾 Save Draft", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text("💾 Save Draft", color = Color(0xFF252820), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                             }
 
                             // 2. Save Bill (Final, No Print)
@@ -662,9 +694,9 @@ fun NewBillScreen(
                                 enabled = !state.isSaving && validLines.isNotEmpty(),
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF21262D))
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD8D2C6))
                             ) {
-                                Text("✅ Save Bill", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("✅ Save Bill", color = Color(0xFF252820), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -695,11 +727,11 @@ fun NewBillScreen(
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
+    focusedTextColor = Color(0xFF252820),
+    unfocusedTextColor = Color(0xFF252820),
     focusedBorderColor = Color(0xFF00C9A7),
-    unfocusedBorderColor = Color(0xFF30363D),
-    focusedContainerColor = Color(0xFF0D1117),
-    unfocusedContainerColor = Color(0xFF0D1117),
+    unfocusedBorderColor = Color(0xFFD5D0C5),
+    focusedContainerColor = Color(0xFFF4F1E9),
+    unfocusedContainerColor = Color(0xFFF4F1E9),
     cursorColor = Color(0xFF00C9A7)
 )
