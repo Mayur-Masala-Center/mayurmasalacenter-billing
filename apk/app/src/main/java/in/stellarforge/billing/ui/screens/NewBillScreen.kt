@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,13 @@ fun NewBillScreen(
     var editName by remember { mutableStateOf("") }
     var editPrice by remember { mutableStateOf("") }
     var editQuantity by remember { mutableStateOf("") }
+    var showLeaveConfirmation by remember { mutableStateOf(false) }
+    val hasBillProgress = hasStarted || state.customerName.isNotBlank() || state.lines.any { it.itemName.isNotBlank() }
+    val requestBack = {
+        if (hasBillProgress) showLeaveConfirmation = true else onBack()
+    }
+
+    BackHandler(enabled = true) { requestBack() }
 
     // Item suggestions & frequent items from items table + past bills
     val allItemNames = remember(items, bills) {
@@ -170,7 +178,7 @@ fun NewBillScreen(
             TopAppBar(
                 title = { Text("New Bill", color = Color(0xFF252820), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = requestBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFF252820))
                     }
                 },
@@ -788,6 +796,25 @@ fun NewBillScreen(
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editingLine = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showLeaveConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showLeaveConfirmation = false },
+            title = { Text("Leave this bill?") },
+            text = { Text("Your unsaved bill details will be lost if you go back.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveConfirmation = false
+                        onBack()
+                    }
+                ) { Text("Go back") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveConfirmation = false }) { Text("Stay") }
+            }
         )
     }
 }
